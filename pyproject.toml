@@ -7,7 +7,10 @@ authors = [
     { name = "devRenanPaulino", email = "dev.renanpaulino@gmail.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+    "mcp[cli]>=2.3.0",
+]
 
 [project.scripts]
 pr-review-mcp = "pr_review_mcp:main"
@@ -15,3 +18,8 @@ pr-review-mcp = "pr_review_mcp:main"
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
