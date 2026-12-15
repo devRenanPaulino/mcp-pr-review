@@ -30,6 +30,7 @@ def test_mostra_o_essencial_da_pr():
     assert "# PR #8: fix: altera o import" in texto
     assert "Autor: devRenanPaulino" in texto
     assert "`fix/login` para `main`" in texto
+    assert "Commit analisado: `aaa`" in texto
     assert "Arquivos alterados: 2 (+6 −2)" in texto
     assert "- `src/F1.java` (modified, +3 −1)" in texto
     assert "Login inválido caía no handler genérico" in texto

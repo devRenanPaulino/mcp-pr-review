@@ -12,8 +12,10 @@ from pr_review_mcp.overview import format_overview
 
 mcp = MCPServer("pr-review")
 
-# Guarda a PR por 2 minutos: ler 5 páginas de diff não precisa de 5 buscas no GitHub.
-_pr_cache: TTLCache[PullRequest] = TTLCache(ttl_seconds=120)
+# Guarda a PR por 10 minutos: ler 5 páginas de diff não precisa de 5 buscas no GitHub,
+# e todas as páginas vêm do mesmo commit (o que garante uma leitura consistente).
+CACHE_TTL_SECONDS = 600
+_pr_cache: TTLCache[PullRequest] = TTLCache(ttl_seconds=CACHE_TTL_SECONDS)
 
 
 async def _load_pull_request(url: str, *, fresh: bool) -> PullRequest:
@@ -35,12 +37,13 @@ def _page_chars() -> int:
 
 
 @mcp.tool()
-async def inspecionar_pr_url(url: str) -> str:
+async def inspecionar_pr_url(url: str, refresh: bool = False) -> str:
     """Lê uma Pull Request do GitHub a partir do link e devolve a visão geral:
     título, descrição, autor, branches e arquivos alterados.
-    Use como primeiro passo para revisar uma PR."""
+    Use como primeiro passo para revisar uma PR. Os dados ficam guardados por
+    10 minutos; use refresh=true se a PR recebeu commits novos desde a última leitura."""
     try:
-        pr = await _load_pull_request(url, fresh=True)
+        pr = await _load_pull_request(url, fresh=refresh)
     except (ValueError, GitHubError) as e:
         # Falhas esperadas viram ToolError: a mensagem chega até a LLM.
         raise ToolError(str(e)) from e

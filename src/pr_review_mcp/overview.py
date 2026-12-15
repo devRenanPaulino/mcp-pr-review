@@ -21,6 +21,7 @@ def format_overview(pr: PullRequest) -> str:
         f"- Autor: {pr.author}",
         f"- Branches: `{pr.source_branch}` para `{pr.target_branch}`",
         f"- Estado: {state}",
+        f"- Commit analisado: `{pr.head_sha[:7]}`",
         f"- Arquivos alterados: {len(pr.files)} (+{additions} −{deletions})",
         f"- Link: {pr.url}",
         "",

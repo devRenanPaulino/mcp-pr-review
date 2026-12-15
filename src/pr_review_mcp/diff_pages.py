@@ -7,7 +7,7 @@ from pr_review_mcp.file_filter import skip_reason
 from pr_review_mcp.models import PullRequest
 from pr_review_mcp.pagination import paginate
 
-DEFAULT_PAGE_CHARS = 40_000
+DEFAULT_PAGE_CHARS = 30_000
 HEADROOM = 600  # folga para o título e a cerca de código de cada bloco
 MAX_PATHS_IN_ERROR = 40
 
