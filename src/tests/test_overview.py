@@ -54,3 +54,9 @@ def test_lista_enorme_de_arquivos_e_resumida():
     texto = format_overview(replace(BASE, files=arquivos))
     assert "e mais 7 arquivos" in texto
     assert f"src/F{MAX_FILES_LISTED}.java" not in texto
+
+
+def test_aponta_para_a_tool_de_diff():
+    texto = format_overview(BASE)
+    assert "## Próximo passo" in texto
+    assert "`pr_diff`" in texto

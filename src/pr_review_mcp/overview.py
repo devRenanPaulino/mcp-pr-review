@@ -34,4 +34,9 @@ def format_overview(pr: PullRequest) -> str:
     hidden = len(pr.files) - MAX_FILES_LISTED
     if hidden > 0:
         lines.append(f"- … e mais {hidden} arquivos")
+    lines += [
+        "",
+        "## Próximo passo",
+        "Leia as alterações de código com a tool `pr_diff` (comece pela página 1).",
+    ]
     return "\n".join(lines)
