@@ -55,3 +55,20 @@ def test_trecho_usa_line_como_ultima_linha_e_start_line_como_primeira():
 def test_end_line_igual_a_line_conta_como_uma_linha_so():
   c = build_review_payload(pr(), [comment(line=7, end_line=7)])["comments"][0]
   assert "start_line" not in c
+
+
+def test_corpo_do_review_inclui_o_resumo_da_llm_e_a_conclusao():
+  p = build_review_payload(pr(), [comment()], summary="A PR muda o login.")
+  assert "### Resumo\n\nA PR muda o login." in p["body"]
+  assert "### Conclusão" in p["body"]
+
+
+def test_forcar_comment_acrescenta_o_aviso_de_propria_pr_no_corpo():
+  p = build_review_payload(pr(), [comment()], event="COMMENT")
+  assert p["event"] == "COMMENT"
+  assert "própria PR" in p["body"]
+  assert "Mudanças solicitadas" in p["body"]  # o veredito continua no texto
+
+
+def test_aviso_nao_aparece_quando_o_evento_e_o_natural():
+  assert "própria PR" not in build_review_payload(pr(), [comment()])["body"]

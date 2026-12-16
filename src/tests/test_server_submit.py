@@ -129,3 +129,26 @@ def test_veredito_considera_tambem_o_achado_com_linha_errada(github):
   # O crítico tem linha inválida, mas o problema existe: o veredito não pode ignorar ele.
   texto = run(server.pr_submit_review(URL, [achado(2), achado(50, "critical")], dry_run=True))
   assert "## Veredito: Mudanças solicitadas" in texto
+
+
+def test_resumo_da_llm_vai_no_corpo_do_review_e_na_previa(github):
+  run(server.pr_submit_review(URL, [achado()], summary="A PR ajusta o cache."))
+  assert "A PR ajusta o cache." in github[0]["body"]
+  previa = run(server.pr_submit_review(URL, [achado()], summary="A PR ajusta o cache.", dry_run=True))
+  assert "### Resumo\n\nA PR ajusta o cache." in previa
+
+
+def test_propria_pr_mantem_o_resumo_e_avisa_na_conclusao(monkeypatch, github):
+  corpos = []
+
+  async def publica(ref, payload):
+    corpos.append((payload["event"], payload["body"]))
+    if payload["event"] != "COMMENT":
+      raise OwnPullRequestError("Can not approve your own pull request")
+    return "https://github.com/NexaGS/app/pull/7#review-3"
+
+  monkeypatch.setattr(server, "submit_review", publica)
+  run(server.pr_submit_review(URL, [achado(severity="critical")], summary="Resumo X."))
+  evento, corpo = corpos[-1]
+  assert evento == "COMMENT"
+  assert "Resumo X." in corpo and "própria PR" in corpo

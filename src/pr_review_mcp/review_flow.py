@@ -6,7 +6,8 @@ from typing import Annotated, NotRequired, TypedDict
 from pydantic import Field
 
 from pr_review_mcp.models import PullRequest
-from pr_review_mcp.review_format import ReviewComment, format_comment, format_summary
+from pr_review_mcp.review_format import ReviewComment, format_comment
+from pr_review_mcp.review_summary import build_review_body
 from pr_review_mcp.review_validation import RejectedComment
 from pr_review_mcp.verdict import Severity, Verdict
 
@@ -75,12 +76,13 @@ def format_preview(
   comments: Sequence[ReviewComment],
   verdict: Verdict,
   rejected: Sequence[RejectedComment] = (),
+  summary: str = "",
 ) -> str:
   """O review inteiro em texto: serve de prévia (dry_run) e de cópia para o chat."""
   severities = [c.severity for c in comments] + [r.comment.severity for r in rejected]
   blocks = [
     f"# Review de {pr.repo}#{pr.number} (commit {pr.head_sha[:7]})",
-    format_summary(severities, verdict),
+    build_review_body(severities, verdict, summary),
   ]
 
   if comments:

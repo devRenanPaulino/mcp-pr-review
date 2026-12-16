@@ -85,10 +85,12 @@ async def pr_diff(
 async def pr_submit_review(
     url: str,
     comments: list[CommentInput],
+    summary: str = "",
     dry_run: bool = False,
 ) -> str:
     """Publica a revisão no GitHub: um resumo com o veredito e um comentário em cada linha
     apontada. Envie TODOS os achados de uma vez. O veredito é calculado pelo servidor.
+    `summary` é o resumo curto da revisão (2 a 4 frases: do que trata a PR e o panorama dos problemas).
     Publica direto. Com dry_run=true nada é publicado e só volta a prévia (use quando o usuário
     pedir). Se algum comentário apontar para uma linha fora do diff, nada é publicado: corrija a
     linha e envie de novo. Em qualquer caso, mostre ao usuário o texto devolvido por esta ferramenta."""
@@ -102,7 +104,7 @@ async def pr_submit_review(
     result = validate_comments(all_comments, pr)
     # A gravidade vale mesmo que a linha esteja errada: o veredito considera todos os achados.
     verdict = decide_verdict(c.severity for c in all_comments)
-    preview = format_preview(pr, result.valid, verdict, result.rejected)
+    preview = format_preview(pr, result.valid, verdict, result.rejected, summary)
 
     if dry_run:
         return "PRÉVIA: nada foi publicado no GitHub.\n\n" + preview
@@ -114,11 +116,13 @@ async def pr_submit_review(
 
     note = ""
     try:
-        payload = build_review_payload(pr, result.valid, verdict)
+        payload = build_review_payload(pr, result.valid, verdict, summary=summary)
         try:
             link = await submit_review(ref, payload)
         except OwnPullRequestError:
-            payload = build_review_payload(pr, result.valid, verdict, event="COMMENT")
+            payload = build_review_payload(
+                pr, result.valid, verdict, event="COMMENT", summary=summary
+            )
             link = await submit_review(ref, payload)
             note = (
                 "\n\nObs.: o GitHub não deixa aprovar nem pedir mudanças na própria PR, "
