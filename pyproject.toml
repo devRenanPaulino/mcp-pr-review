@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-pr-review-mcp = "pr_review_mcp:main"
+pr-review-mcp = "pr_review_mcp.server:main"
 
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]

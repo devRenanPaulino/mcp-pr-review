@@ -33,7 +33,6 @@ def commentable_lines(patch: str) -> frozenset[int]:
     if line.new_line is not None
   )
 
-
 def _problem(comment: ReviewComment, lines_by_path: dict[str, frozenset[int] | None]) -> str | None:
   if comment.path not in lines_by_path:
     return f"O arquivo '{comment.path}' não faz parte deste PR."

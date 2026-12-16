@@ -17,6 +17,10 @@ class GitHubError(Exception):
     """Falha esperada ao falar com o GitHub. A mensagem já diz ao usuário o que fazer."""
 
 
+class OwnPullRequestError(GitHubError):
+    """O GitHub não deixa aprovar nem pedir mudanças na própria PR."""
+
+
 def _headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github+json",
@@ -121,3 +125,60 @@ async def fetch_pull_request(
         base_sha=pr["base"]["sha"],
         files=tuple(files),
     )
+
+
+def _translate_write_error(response: httpx.Response, ref: PullRequestRef) -> GitHubError:
+    status = response.status_code
+    where = f"{ref.owner}/{ref.repo}#{ref.number}"
+    try:
+        detail = str(response.json().get("message", ""))
+        errors = response.json().get("errors")
+        if errors:
+            detail += f" {errors}"
+    except ValueError:
+        detail = ""
+
+    if status == 401:
+        return GitHubError(
+            "O GitHub recusou o token (401). Confira se GITHUB_TOKEN está correto e não expirou."
+        )
+    if status in (403, 404):
+        return GitHubError(
+            f"Sem permissão para publicar em {where} ({status}). O token precisa de escrita em "
+            "'Pull requests' (token fine-grained) ou do escopo 'repo' (token clássico). "
+            "Sem GITHUB_TOKEN não é possível publicar."
+        )
+    if status == 422:
+        if "own pull request" in detail.lower():
+            return OwnPullRequestError(detail)
+        return GitHubError(
+            f"O GitHub recusou o review (422): {detail.strip() or 'sem detalhes'}. "
+            "Costuma ser uma linha que não está no diff."
+        )
+    return GitHubError(f"O GitHub respondeu com erro HTTP {status} ao publicar em {where}.")
+
+
+async def submit_review(
+    ref: PullRequestRef, payload: dict, *, transport: httpx.AsyncBaseTransport | None = None
+) -> str:
+    """Publica o review (resumo + comentários em linha) e devolve o link dele."""
+    if not os.environ.get("GITHUB_TOKEN"):
+        raise GitHubError(
+            "Para publicar o review é preciso configurar a variável GITHUB_TOKEN "
+            "com um token que tenha escrita em 'Pull requests'."
+        )
+    path = f"/repos/{ref.owner}/{ref.repo}/pulls/{ref.number}/reviews"
+    async with httpx.AsyncClient(
+        base_url=API_URL, headers=_headers(), timeout=30, transport=transport
+    ) as client:
+        try:
+            response = await client.post(path, json=payload)
+        except httpx.TimeoutException as e:
+            raise GitHubError("Tempo esgotado ao publicar o review. Tente de novo.") from e
+        except httpx.RequestError as e:
+            raise GitHubError(
+                f"Não consegui conectar ao GitHub ({type(e).__name__}). Verifique a internet."
+            ) from e
+    if response.is_error:
+        raise _translate_write_error(response, ref)
+    return response.json().get("html_url", "")

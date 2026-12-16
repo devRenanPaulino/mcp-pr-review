@@ -8,3 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local MCP config (has machine paths) and test leftovers
+.mcp.json
+venv/
+.pytest_cache/
