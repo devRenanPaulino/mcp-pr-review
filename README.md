@@ -10,14 +10,18 @@ O servidor **não chama nenhuma LLM**. Ele só busca os dados da PR e publica o 
 Você: /mcp__pr-review__review_pr https://github.com/dono/repo/pull/12
   1. inspecionar_pr_url   visão geral da PR
   2. pr_diff              diff com número de linha, em páginas
-  3. (a LLM revisa)
-  4. pr_submit_review     calcula o veredito e publica no GitHub (dry_run=true só mostra a prévia)
+  3. pr_checks, pr_comments, pr_file   contexto: CI, conversas e arquivos inteiros
+  4. (a LLM revisa)
+  5. pr_submit_review     calcula o veredito e publica no GitHub (dry_run=true só mostra a prévia)
 ```
 
 | Ferramenta | O que faz |
 |---|---|
 | `inspecionar_pr_url` | Título, descrição, autor, branches e arquivos alterados. Guarda a PR por 10 minutos (`refresh=true` para atualizar). |
 | `pr_diff` | Diff numerado, em páginas. Lockfiles, binários e arquivos gerados ficam de fora (`include_generated=true` mostra). |
+| `pr_file` | Lê um arquivo inteiro (ou lista uma pasta) no commit da PR (`version="pr"`) ou de antes dela (`"base"`), numerado e em páginas. Recusa binários, arquivos acima de 1 MiB e arquivos de segredo (`.env`, chaves). |
+| `pr_checks` | Resultado do CI do último commit: o que falhou, está rodando ou passou. Sempre consulta o GitHub. |
+| `pr_comments` | Conversas que já existem na PR (em linhas, reviews e geral), para não repetir apontamentos. |
 | `pr_submit_review` | Valida as linhas, calcula o veredito e publica o review direto. Com `dry_run=true` só mostra a prévia. |
 
 Também há o prompt `review_pr` e as instruções do servidor, que ensinam a LLM o fluxo acima.
@@ -74,7 +78,7 @@ uv run pytest
 Para **ler** PRs públicas não precisa de token (mas o limite de requisições é baixo). Para PRs privadas e para **publicar**, crie um token em *Settings > Developer settings > Personal access tokens*:
 
 - clássico: escopo `repo`
-- fine-grained: *Pull requests: Read and write* e *Contents: Read*, nos repositórios desejados
+- fine-grained: *Pull requests: Read and write*, *Contents: Read* (para `pr_file`) e *Checks: Read* (para `pr_checks`), nos repositórios desejados
 
 Defina a variável de ambiente `GITHUB_TOKEN` (nunca coloque o token em arquivo versionado). Cada pessoa usa o **seu** token, e o review aparece com o nome dela.
 
@@ -126,13 +130,16 @@ Estrutura (`src/pr_review_mcp/`):
 | `server.py` | Ferramentas, prompt e instruções do MCP |
 | `github_client.py` | Único arquivo que conhece a API do GitHub |
 | `github_url.py`, `models.py` | Link da PR e tipos do domínio |
+| `file_pages.py`, `checks_format.py`, `comments_format.py` | Contexto além do diff: arquivos, CI e conversas |
 | `diff.py`, `diff_format.py`, `diff_pages.py`, `pagination.py`, `file_filter.py` | Ler, numerar, filtrar e paginar o diff |
 | `verdict.py` | Severidades e regra do veredito |
 | `review_format.py`, `review_validation.py`, `review_payload.py`, `review_flow.py` | Formatar, validar linhas, montar o review e a prévia |
 | `review_guide.py` | O roteiro que a LLM segue |
 
+Depois de mudar o roteiro, rode `uv run python scripts/generate_agents.py` para atualizar `agents/` (um teste avisa se esquecer).
+
 ## Próximos passos
 
-- ler um arquivo inteiro da PR (`pr_file`) para dar contexto à revisão
+- especialistas dentro do servidor (segurança, desempenho, testes...) e verificações sem LLM
 - regras do time em um arquivo `.pr-review.md`
 - Azure DevOps e GitLab

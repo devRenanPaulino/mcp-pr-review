@@ -1,16 +1,33 @@
 """Conversa com a API REST do GitHub. É o único arquivo que conhece o JSON do GitHub."""
 
+import base64
+import binascii
+import logging
 import os
+from collections.abc import Callable
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 import httpx
 
 from pr_review_mcp.github_url import PullRequestRef
-from pr_review_mcp.models import ChangedFile, PullRequest
+from pr_review_mcp.models import (
+    ChangedFile,
+    Check,
+    DirEntry,
+    DirListing,
+    FileContent,
+    PrComment,
+    PullRequest,
+    SpecialEntry,
+)
+
+logger = logging.getLogger(__name__)
 
 API_URL = "https://api.github.com"
 PER_PAGE = 100  # máximo permitido pelo GitHub
 MAX_PAGES = 30  # o GitHub entrega no máximo 3000 arquivos por PR
+MAX_FILE_BYTES = 1_048_576  # acima de 1 MiB a API de conteúdo não devolve o texto
 
 
 class GitHubError(Exception):
@@ -38,6 +55,10 @@ def _translate_http_error(response: httpx.Response, ref: PullRequestRef) -> GitH
     status = response.status_code
     where = f"{ref.owner}/{ref.repo}#{ref.number}"
 
+    if 300 <= status < 400:
+        return GitHubError(
+            f"O repositório {ref.owner}/{ref.repo} foi movido ou renomeado. Use o link novo da PR."
+        )
     if status == 404:
         return GitHubError(
             f"Pull Request {where} não encontrada. Confira o link. Se o repositório "
@@ -66,18 +87,31 @@ def _translate_http_error(response: httpx.Response, ref: PullRequestRef) -> GitH
     return GitHubError(f"O GitHub respondeu com erro HTTP {status} ao ler {where}.")
 
 
-async def _get(client: httpx.AsyncClient, path: str, ref: PullRequestRef, **params):
+async def _get(
+    client: httpx.AsyncClient,
+    path: str,
+    ref: PullRequestRef,
+    *,
+    translate: Callable[[httpx.Response, PullRequestRef], GitHubError] = _translate_http_error,
+    params: dict | None = None,
+):
     try:
-        response = await client.get(path, params=params or None)
+        response = await client.get(path, params=params)
     except httpx.TimeoutException as e:
         raise GitHubError("Tempo esgotado ao falar com o GitHub. Tente de novo.") from e
     except httpx.RequestError as e:
         raise GitHubError(
             f"Não consegui conectar ao GitHub ({type(e).__name__}). Verifique a internet."
         ) from e
-    if response.is_error:
-        raise _translate_http_error(response, ref)
-    return response.json()
+    # O cliente não segue redirecionamento: um 301 (repositório movido) é erro, não resposta válida.
+    if response.is_error or 300 <= response.status_code < 400:
+        raise translate(response, ref)
+    try:
+        return response.json()
+    except ValueError as e:
+        raise GitHubError(
+            "O GitHub devolveu uma resposta que não consegui interpretar. Tente de novo."
+        ) from e
 
 
 def _to_changed_file(raw: dict) -> ChangedFile:
@@ -87,6 +121,7 @@ def _to_changed_file(raw: dict) -> ChangedFile:
         additions=raw.get("additions", 0),
         deletions=raw.get("deletions", 0),
         patch=raw.get("patch"),
+        previous_filename=raw.get("previous_filename"),
     )
 
 
@@ -105,7 +140,9 @@ async def fetch_pull_request(
 
         files: list[ChangedFile] = []
         for page in range(1, MAX_PAGES + 1):
-            batch = await _get(client, f"{base}/files", ref, per_page=PER_PAGE, page=page)
+            batch = await _get(
+                client, f"{base}/files", ref, params={"per_page": PER_PAGE, "page": page}
+            )
             files.extend(_to_changed_file(raw) for raw in batch)
             if len(batch) < PER_PAGE:
                 break
@@ -182,3 +219,232 @@ async def submit_review(
     if response.is_error:
         raise _translate_write_error(response, ref)
     return response.json().get("html_url", "")
+
+
+# ---------------------------------------------------------------- leitura de arquivos
+
+def _translate_contents_error(
+    path: str, sha: str, version: str
+) -> Callable[[httpx.Response, PullRequestRef], GitHubError]:
+    """Mensagens de erro da leitura de arquivo (o 404 aqui é de arquivo, não de PR)."""
+
+    def translate(response: httpx.Response, ref: PullRequestRef) -> GitHubError:
+        status = response.status_code
+        repo = f"{ref.owner}/{ref.repo}"
+        if status == 404:
+            return GitHubError(
+                f"Arquivo '{path}' não encontrado na versão {version} (commit {sha[:7]}) de {repo}. "
+                "Confira o caminho. Se a PR recebeu commits novos, chame inspecionar_pr_url com "
+                "refresh=true. Se o repositório for privado, configure GITHUB_TOKEN."
+            )
+        if status == 422:
+            return GitHubError(
+                f"O GitHub não encontrou o commit {sha[:7]}. A PR pode ter recebido push forçado: "
+                "chame inspecionar_pr_url com refresh=true e tente de novo."
+            )
+        if status == 403 and "too_large" in response.text:
+            return GitHubError(
+                f"O arquivo '{path}' é grande demais para leitura (acima de "
+                f"{MAX_FILE_BYTES // 1024} KB). Para ver só o que mudou, "
+                f"use pr_diff com files=['{path}']."
+            )
+        if status >= 500:
+            return GitHubError(
+                f"O GitHub respondeu com erro HTTP {status} ao ler '{path}'. "
+                "Tente de novo em instantes."
+            )
+        return _translate_http_error(response, ref)
+
+    return translate
+
+
+def _decode_b64(content: str) -> bytes:
+    """O GitHub quebra o base64 em linhas; tirando as quebras, qualquer outro lixo é erro."""
+    return base64.b64decode("".join(content.split()), validate=True)
+
+
+def _unexpected(path: str) -> GitHubError:
+    return GitHubError(
+        f"O GitHub devolveu uma resposta que não consegui interpretar ao ler '{path}'. "
+        "Tente de novo."
+    )
+
+
+async def fetch_contents(
+    ref: PullRequestRef,
+    path: str,
+    sha: str,
+    *,
+    version: str = "pr",
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> FileContent | DirListing | SpecialEntry:
+    """Lê um arquivo ou pasta do repositório no commit `sha` (sempre por SHA, nunca por branch)."""
+    url = f"/repos/{ref.owner}/{ref.repo}/contents/{quote(path, safe='/')}"
+    async with httpx.AsyncClient(
+        base_url=API_URL, headers=_headers(), timeout=20, transport=transport
+    ) as client:
+        data = await _get(
+            client,
+            url,
+            ref,
+            translate=_translate_contents_error(path, sha, version),
+            params={"ref": sha},
+        )
+
+    try:
+        if isinstance(data, list):
+            return DirListing(
+                path,
+                tuple(DirEntry(i["name"], i["type"], int(i.get("size", 0))) for i in data),
+            )
+        kind = data["type"]
+        if kind == "symlink":
+            return SpecialEntry(path, "symlink", data.get("target"))
+        if kind == "submodule":
+            return SpecialEntry(path, "submodule")
+        if kind != "file":
+            raise _unexpected(path)
+        size = int(data["size"])
+        if size > MAX_FILE_BYTES:  # decide antes de decodificar: nunca baixa nem guarda
+            raise GitHubError(
+                f"O arquivo '{path}' tem {size // 1024} KB, acima do limite de "
+                f"{MAX_FILE_BYTES // 1024} KB para leitura. Para ver só o que mudou, "
+                f"use pr_diff com files=['{path}']."
+            )
+        if data.get("encoding") != "base64":
+            raise _unexpected(path)
+        return FileContent(path, size, _decode_b64(data["content"]))
+    except (KeyError, TypeError, ValueError, binascii.Error) as e:
+        raise _unexpected(path) from e
+
+
+async def fetch_merge_base(
+    ref: PullRequestRef,
+    base_sha: str,
+    head_sha: str,
+    *,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> str:
+    """O commit de onde o diff da PR parte (ancestral comum), que pode ser diferente de base.sha.
+
+    Se a branch base andou depois de a PR abrir, `base.sha` já inclui mudanças que não
+    fazem parte do diff. Em qualquer falha volta para `base_sha`, o melhor palpite.
+    """
+    try:
+        async with httpx.AsyncClient(
+            base_url=API_URL, headers=_headers(), timeout=20, transport=transport
+        ) as client:
+            data = await _get(
+                client,
+                f"/repos/{ref.owner}/{ref.repo}/compare/{base_sha}...{head_sha}",
+                ref,
+                params={"per_page": 1},
+            )
+        return data["merge_base_commit"]["sha"]
+    except (GitHubError, KeyError, TypeError):
+        logger.warning("merge base indisponível para %s/%s, usando base.sha", ref.owner, ref.repo)
+        return base_sha
+
+
+# ---------------------------------------------------------------- checks e conversas
+
+_FAILED = {"failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale"}
+_PASSED = {"success", "neutral"}
+
+
+def _check_state(status: str | None, conclusion: str | None) -> str:
+    if status != "completed":
+        return "running"
+    if conclusion in _FAILED:
+        return "failed"
+    if conclusion in _PASSED:
+        return "passed"
+    return "skipped"
+
+
+async def fetch_checks(
+    ref: PullRequestRef, sha: str, *, transport: httpx.AsyncBaseTransport | None = None
+) -> list[Check]:
+    """Resultado do CI do commit: check runs (GitHub Actions e apps) e status antigos."""
+    base = f"/repos/{ref.owner}/{ref.repo}/commits/{sha}"
+    async with httpx.AsyncClient(
+        base_url=API_URL, headers=_headers(), timeout=20, transport=transport
+    ) as client:
+        runs = await _get(client, f"{base}/check-runs", ref, params={"per_page": 100})
+        statuses = await _get(client, f"{base}/status", ref, params={"per_page": 100})
+
+    checks: list[Check] = []
+    try:
+        for run in runs.get("check_runs", []):
+            output = run.get("output") or {}
+            checks.append(
+                Check(
+                    name=run["name"],
+                    state=_check_state(run.get("status"), run.get("conclusion")),
+                    title=output.get("title") or "",
+                    summary=output.get("summary") or "",
+                    url=run.get("html_url") or "",
+                )
+            )
+        for item in statuses.get("statuses", []):
+            state = {"success": "passed", "failure": "failed", "error": "failed"}.get(
+                item.get("state"), "running"
+            )
+            checks.append(
+                Check(
+                    name=item["context"],
+                    state=state,
+                    title=item.get("description") or "",
+                    url=item.get("target_url") or "",
+                )
+            )
+    except (KeyError, TypeError, AttributeError) as e:
+        raise GitHubError(
+            "O GitHub devolveu uma resposta que não consegui interpretar ao ler os checks. "
+            "Tente de novo."
+        ) from e
+    return checks
+
+
+async def fetch_comments(
+    ref: PullRequestRef, *, transport: httpx.AsyncBaseTransport | None = None
+) -> list[PrComment]:
+    """Comentários em linha, reviews e conversa geral da PR (até 100 de cada tipo)."""
+    base = f"/repos/{ref.owner}/{ref.repo}"
+    params = {"per_page": 100}
+    async with httpx.AsyncClient(
+        base_url=API_URL, headers=_headers(), timeout=20, transport=transport
+    ) as client:
+        inline = await _get(client, f"{base}/pulls/{ref.number}/comments", ref, params=params)
+        reviews = await _get(client, f"{base}/pulls/{ref.number}/reviews", ref, params=params)
+        general = await _get(client, f"{base}/issues/{ref.number}/comments", ref, params=params)
+
+    def author(raw: dict) -> str:
+        return (raw.get("user") or {}).get("login", "?")
+
+    try:
+        comments = [
+            PrComment(
+                kind="inline",
+                author=author(c),
+                body=c.get("body") or "",
+                path=c.get("path"),
+                line=c.get("line") or c.get("original_line"),
+                outdated=c.get("line") is None,
+                is_reply=c.get("in_reply_to_id") is not None,
+            )
+            for c in inline
+        ]
+        comments += [
+            PrComment(kind="review", author=author(r), body=r.get("body") or "", state=r.get("state"))
+            for r in reviews
+        ]
+        comments += [
+            PrComment(kind="general", author=author(c), body=c.get("body") or "") for c in general
+        ]
+    except (TypeError, AttributeError) as e:
+        raise GitHubError(
+            "O GitHub devolveu uma resposta que não consegui interpretar ao ler as conversas. "
+            "Tente de novo."
+        ) from e
+    return comments
