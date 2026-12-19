@@ -10,6 +10,7 @@ class ChangedFile:
     additions: int
     deletions: int
     patch: str | None = None  # diff do arquivo; o GitHub omite em binários e diffs enormes
+    previous_filename: str | None = None  # nome antigo, quando o arquivo foi renomeado
 
 
 @dataclass(frozen=True)
@@ -27,3 +28,55 @@ class PullRequest:
     head_sha: str
     base_sha: str
     files: tuple[ChangedFile, ...]
+
+
+@dataclass(frozen=True)
+class FileContent:
+    """Um arquivo lido do repositório, em bytes (quem lê decide se é texto)."""
+
+    path: str
+    size: int
+    data: bytes
+
+
+@dataclass(frozen=True)
+class DirEntry:
+    name: str
+    type: str  # file, dir, symlink, submodule
+    size: int
+
+
+@dataclass(frozen=True)
+class DirListing:
+    path: str
+    entries: tuple[DirEntry, ...]
+
+
+@dataclass(frozen=True)
+class SpecialEntry:
+    """Link simbólico ou submódulo: não são seguidos."""
+
+    path: str
+    kind: str  # symlink ou submodule
+    target: str | None = None
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    state: str  # passed, failed, running ou skipped
+    title: str = ""
+    summary: str = ""
+    url: str = ""
+
+
+@dataclass(frozen=True)
+class PrComment:
+    kind: str  # inline (em linha de código), review (resumo de um review) ou general (conversa da PR)
+    author: str
+    body: str
+    path: str | None = None
+    line: int | None = None
+    outdated: bool = False  # a linha comentada mudou em commit posterior
+    is_reply: bool = False
+    state: str | None = None  # só em review: APPROVED, CHANGES_REQUESTED, COMMENTED...

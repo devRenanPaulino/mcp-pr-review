@@ -5,12 +5,6 @@ from collections.abc import Iterable
 from pr_review_mcp.review_format import count_by_severity, format_summary
 from pr_review_mcp.verdict import MAX_IMPORTANT_FOR_APPROVAL, Severity, Verdict
 
-OWN_PR_NOTE = (
-  "> O GitHub não permite aprovar nem pedir mudanças na própria PR, então este review foi "
-  "publicado como comentário. O veredito acima continua valendo."
-)
-
-
 def _plural(n: int, singular: str, plural: str) -> str:
   return f"{n} {singular if n == 1 else plural}"
 
@@ -45,15 +39,11 @@ def build_review_body(
   severities: Iterable[Severity],
   verdict: Verdict,
   summary: str = "",
-  note: str = "",
 ) -> str:
   """O texto do topo do review: veredito, totais, resumo da LLM e conclusão."""
   severities = list(severities)
   parts = [format_summary(severities, verdict)]
   if summary.strip():
     parts.append(f"### Resumo\n\n{summary.strip()}")
-  conclusion = explain_verdict(severities, verdict)
-  if note:
-    conclusion += f"\n\n{note}"
-  parts.append(f"### Conclusão\n\n{conclusion}")
+  parts.append(f"### Conclusão\n\n{explain_verdict(severities, verdict)}")
   return "\n\n".join(parts)

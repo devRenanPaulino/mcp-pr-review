@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from pr_review_mcp.github_client import GitHubError, OwnPullRequestError, submit_review
+from pr_review_mcp.github_client import GitHubError, submit_review
 from pr_review_mcp.github_url import PullRequestRef
 
 REF = PullRequestRef("NexaGS", "app", 7)
@@ -54,14 +54,6 @@ def test_422_de_linha_invalida_mostra_o_detalhe_do_github():
     return httpx.Response(422, json={"message": "Unprocessable Entity", "errors": ["Line could not be resolved"]})
 
   with pytest.raises(GitHubError, match="Line could not be resolved"):
-    run(handler)
-
-
-def test_422_da_propria_pr_tem_erro_proprio():
-  def handler(request):
-    return httpx.Response(422, json={"message": "Unprocessable Entity: Can not approve your own pull request"})
-
-  with pytest.raises(OwnPullRequestError):
     run(handler)
 
 

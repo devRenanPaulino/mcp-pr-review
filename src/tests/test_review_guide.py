@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from pr_review_mcp import server
 from pr_review_mcp.review_guide import REVIEW_GUIDE
 from pr_review_mcp.verdict import Severity
@@ -12,7 +14,7 @@ def nomes_das_ferramentas() -> set[str]:
 
 def test_o_guia_so_cita_ferramentas_que_existem():
   existentes = nomes_das_ferramentas()
-  for nome in ("inspecionar_pr_url", "pr_diff", "pr_submit_review"):
+  for nome in ("inspecionar_pr_url", "pr_diff", "pr_file", "pr_checks", "pr_comments", "pr_submit_review"):
     assert nome in REVIEW_GUIDE
     assert nome in existentes
 
@@ -38,3 +40,14 @@ def test_campos_do_achado_tem_descricao_para_a_llm():
   for nome in ("path", "line", "severity", "category", "message", "suggestion", "end_line"):
     assert campos[nome].get("description"), nome
 
+
+
+def test_agentes_em_agents_estao_em_dia_com_o_guia():
+  """Se falhar: rode `uv run python scripts/generate_agents.py`."""
+  from pathlib import Path
+
+  pasta = Path(__file__).resolve().parents[2] / "agents"
+  if not pasta.exists():
+    pytest.skip("pasta agents/ não existe neste checkout")
+  for arquivo in pasta.glob("pr-reviewer.*.md"):
+    assert REVIEW_GUIDE in arquivo.read_text(encoding="utf-8").replace("\r\n", "\n"), arquivo.name

@@ -1,4 +1,4 @@
-from pr_review_mcp.review_summary import OWN_PR_NOTE, build_review_body, explain_verdict
+from pr_review_mcp.review_summary import build_review_body, explain_verdict
 from pr_review_mcp.verdict import Severity, Verdict
 
 C = Severity.CRITICAL
@@ -44,9 +44,3 @@ def test_sem_resumo_a_secao_nao_aparece():
   corpo = build_review_body([], Verdict.APPROVE, "   ")
   assert "### Resumo" not in corpo
   assert "### Conclusão" in corpo
-
-
-def test_aviso_de_propria_pr_entra_na_conclusao():
-  corpo = build_review_body([C], Verdict.REQUEST_CHANGES, "", OWN_PR_NOTE)
-  assert corpo.endswith(OWN_PR_NOTE)
-  assert corpo.index("### Conclusão") < corpo.index(OWN_PR_NOTE)
