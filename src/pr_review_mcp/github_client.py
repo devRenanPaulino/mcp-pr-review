@@ -34,10 +34,6 @@ class GitHubError(Exception):
     """Falha esperada ao falar com o GitHub. A mensagem já diz ao usuário o que fazer."""
 
 
-class OwnPullRequestError(GitHubError):
-    """O GitHub não deixa aprovar nem pedir mudanças na própria PR."""
-
-
 def _headers() -> dict[str, str]:
     headers = {
         "Accept": "application/vnd.github+json",
@@ -186,8 +182,6 @@ def _translate_write_error(response: httpx.Response, ref: PullRequestRef) -> Git
             "Sem GITHUB_TOKEN não é possível publicar."
         )
     if status == 422:
-        if "own pull request" in detail.lower():
-            return OwnPullRequestError(detail)
         return GitHubError(
             f"O GitHub recusou o review (422): {detail.strip() or 'sem detalhes'}. "
             "Costuma ser uma linha que não está no diff."
