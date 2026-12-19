@@ -12,7 +12,7 @@ Você: /mcp__pr-review__review_pr https://github.com/dono/repo/pull/12
   2. pr_diff              diff com número de linha, em páginas
   3. pr_checks, pr_comments, pr_file   contexto: CI, conversas e arquivos inteiros
   4. (a LLM revisa)
-  5. pr_submit_review     calcula o veredito e publica no GitHub (dry_run=true só mostra a prévia)
+  5. pr_submit_review     calcula o veredito (recomendação) e publica como comentário no GitHub (dry_run=true só mostra a prévia)
 ```
 
 | Ferramenta | O que faz |
@@ -22,7 +22,7 @@ Você: /mcp__pr-review__review_pr https://github.com/dono/repo/pull/12
 | `pr_file` | Lê um arquivo inteiro (ou lista uma pasta) no commit da PR (`version="pr"`) ou de antes dela (`"base"`), numerado e em páginas. Recusa binários, arquivos acima de 1 MiB e arquivos de segredo (`.env`, chaves). |
 | `pr_checks` | Resultado do CI do último commit: o que falhou, está rodando ou passou. Sempre consulta o GitHub. |
 | `pr_comments` | Conversas que já existem na PR (em linhas, reviews e geral), para não repetir apontamentos. |
-| `pr_submit_review` | Valida as linhas, calcula o veredito e publica o review direto. Com `dry_run=true` só mostra a prévia. |
+| `pr_submit_review` | Valida as linhas, calcula o veredito e publica o review direto, sempre como comentário. Com `dry_run=true` só mostra a prévia. |
 
 Também há o prompt `review_pr` e as instruções do servidor, que ensinam a LLM o fluxo acima.
 
@@ -36,11 +36,11 @@ Também há o prompt `review_pr` e as instruções do servidor, que ensinam a LL
 | 💡 Sugestão | Melhoria opcional |
 
 O veredito é calculado pelo código (não pela LLM):
-- qualquer crítico, ou 4 ou mais importantes: **mudanças solicitadas** (`REQUEST_CHANGES`)
-- de 1 a 3 importantes: **aprovado com ressalvas** (vira `APPROVE` no GitHub, com a ressalva no resumo)
+- qualquer crítico, ou 4 ou mais importantes: **mudanças solicitadas**
+- de 1 a 3 importantes: **aprovado com ressalvas**
 - só boas práticas e sugestões, ou nada: **aprovado**
 
-O GitHub não deixa aprovar nem pedir mudanças na **própria PR**. Nesse caso o review é publicado como comentário e o veredito fica no resumo.
+O veredito é só uma **recomendação escrita no resumo**. O servidor publica sempre como *comentário* (`COMMENT`): nunca aprova nem pede mudanças no GitHub, então não interfere nas regras de aprovação do repositório.
 
 ## Instalação
 

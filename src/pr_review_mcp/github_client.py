@@ -324,11 +324,12 @@ async def fetch_merge_base(
     head_sha: str,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
-) -> str:
+) -> str | None:
     """O commit de onde o diff da PR parte (ancestral comum), que pode ser diferente de base.sha.
 
     Se a branch base andou depois de a PR abrir, `base.sha` já inclui mudanças que não
-    fazem parte do diff. Em qualquer falha volta para `base_sha`, o melhor palpite.
+    fazem parte do diff. Em qualquer falha devolve None: quem chama decide o palpite
+    e não deve guardar esse palpite como se fosse o valor certo.
     """
     try:
         async with httpx.AsyncClient(
@@ -343,7 +344,7 @@ async def fetch_merge_base(
         return data["merge_base_commit"]["sha"]
     except (GitHubError, KeyError, TypeError):
         logger.warning("merge base indisponível para %s/%s, usando base.sha", ref.owner, ref.repo)
-        return base_sha
+        return None
 
 
 # ---------------------------------------------------------------- checks e conversas

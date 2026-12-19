@@ -19,24 +19,26 @@ def comment(sev=Severity.CRITICAL, line=5, end_line=None, suggestion=None) -> Re
 def test_commit_e_veredito_vem_dos_comentarios():
   p = build_review_payload(pr(), [comment()])
   assert p["commit_id"] == "abc1234def"
-  assert p["event"] == "REQUEST_CHANGES"
+  assert p["event"] == "COMMENT"
   assert p["body"].startswith("## Veredito: Mudanças solicitadas")
 
 
-def test_aprovado_com_ressalvas_vira_approve_no_github_e_diz_ressalvas_no_texto():
+def test_aprovado_com_ressalvas_so_aparece_no_texto_e_o_evento_segue_comment():
   p = build_review_payload(pr(), [comment(Severity.IMPORTANT)])
-  assert p["event"] == "APPROVE"
+  assert p["event"] == "COMMENT"
   assert "Aprovado com ressalvas" in p["body"]
 
 
 def test_sem_comentarios_aprova():
   p = build_review_payload(pr(), [])
-  assert p["event"] == "APPROVE"
+  assert p["event"] == "COMMENT"
   assert p["comments"] == []
 
 
-def test_evento_pode_ser_forcado_para_comment():
-  assert build_review_payload(pr(), [comment()], event="COMMENT")["event"] == "COMMENT"
+def test_nunca_aprova_nem_reprova_no_github_seja_qual_for_o_veredito():
+  for sev in Severity:
+    assert build_review_payload(pr(), [comment(sev)])["event"] == "COMMENT"
+  assert build_review_payload(pr(), [comment(Severity.IMPORTANT)] * 5)["event"] == "COMMENT"
 
 
 def test_comentario_de_uma_linha_nao_tem_start_line():
@@ -63,12 +65,5 @@ def test_corpo_do_review_inclui_o_resumo_da_llm_e_a_conclusao():
   assert "### Conclusão" in p["body"]
 
 
-def test_forcar_comment_acrescenta_o_aviso_de_propria_pr_no_corpo():
-  p = build_review_payload(pr(), [comment()], event="COMMENT")
-  assert p["event"] == "COMMENT"
-  assert "própria PR" in p["body"]
-  assert "Mudanças solicitadas" in p["body"]  # o veredito continua no texto
-
-
-def test_aviso_nao_aparece_quando_o_evento_e_o_natural():
+def test_nao_ha_aviso_de_propria_pr_no_corpo():
   assert "própria PR" not in build_review_payload(pr(), [comment()])["body"]

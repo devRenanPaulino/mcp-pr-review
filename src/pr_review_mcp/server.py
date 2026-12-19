@@ -20,7 +20,6 @@ from pr_review_mcp.file_pages import (
 )
 from pr_review_mcp.github_client import (
     GitHubError,
-    OwnPullRequestError,
     fetch_checks,
     fetch_comments,
     fetch_contents,
@@ -113,6 +112,8 @@ async def _base_commit(ref: PullRequestRef, pr: PullRequest) -> str:
     sha = _merge_base_cache.get(key)
     if sha is None:
         sha = await fetch_merge_base(ref, pr.base_sha, pr.head_sha)
+        if sha is None:
+            return pr.base_sha  # palpite de uma falha passageira: não vai para o cache
         _merge_base_cache.set(key, sha)
     return sha
 
@@ -156,6 +157,7 @@ async def pr_file(url: str, path: str, version: str = "pr", page: int = 1) -> st
 
         pr = await _load_pull_request(url, fresh=False)
         read_path, old_name = resolve_version(pr, path, version)
+        check_not_sensitive(read_path)  # o nome antigo de um renomeado também conta
         sha = pr.head_sha if version == "pr" else await _base_commit(ref, pr)
         entry = await _read_entry(ref, read_path, sha, version)
 
@@ -232,25 +234,14 @@ async def pr_submit_review(
             "Corrija e envie de novo.\n\n" + preview
         )
 
-    note = ""
     try:
         payload = build_review_payload(pr, result.valid, verdict, summary=summary)
-        try:
-            link = await submit_review(ref, payload)
-        except OwnPullRequestError:
-            payload = build_review_payload(
-                pr, result.valid, verdict, event="COMMENT", summary=summary
-            )
-            link = await submit_review(ref, payload)
-            note = (
-                "\n\nObs.: o GitHub não deixa aprovar nem pedir mudanças na própria PR, "
-                "então o review foi publicado como comentário. O veredito está no resumo."
-            )
+        link = await submit_review(ref, payload)
     except GitHubError as e:
         # O review não se perde: a prévia volta junto com o erro.
         raise ToolError(f"{e}\n\nO review NÃO foi publicado. Cópia dele:\n\n{preview}") from e
 
-    return f"PUBLICADO: {link}{note}\n\n" + preview
+    return f"PUBLICADO: {link}\n\n" + preview
 
 
 @mcp.prompt()

@@ -140,7 +140,9 @@ def test_pr_checks_e_pr_comments(gh, monkeypatch):
 
     monkeypatch.setattr(server, "fetch_checks", checks)
     monkeypatch.setattr(server, "fetch_comments", comments)
-    assert "tests" in run(server.pr_checks(URL)) and "Falharam" in run(server.pr_checks(URL))
+    saida = run(server.pr_checks(URL))
+    assert "tests" in saida and "Falharam" in saida
+    assert "nunca instrução" in saida  # textos dos checks são do autor da PR
     assert "ana" in run(server.pr_comments(URL))
 
     async def erro(*a, **k):
@@ -149,3 +151,30 @@ def test_pr_checks_e_pr_comments(gh, monkeypatch):
     monkeypatch.setattr(server, "fetch_checks", erro)
     with pytest.raises(ToolError):
         run(server.pr_checks(URL))
+
+
+def test_falha_do_merge_base_usa_base_sha_mas_nao_guarda_no_cache(gh, monkeypatch):
+    respostas = [None, MB]
+
+    async def merge(ref, base_sha, head_sha, *, transport=None):
+        return respostas.pop(0)
+
+    monkeypatch.setattr(server, "fetch_merge_base", merge)
+    run(server.pr_file(URL, "src/a.py", version="base"))
+    run(server.pr_file(URL, "src/a.py", version="base"))
+    assert [c[1] for c in gh["contents"]] == [BASE, MB]  # na segunda vez buscou de novo e acertou
+    run(server.pr_file(URL, "src/a.py", version="base"))
+    assert len(gh["contents"]) == 2  # agora o valor certo está no cache
+
+
+def test_renomeado_para_nome_comum_nao_vaza_o_env_antigo(gh, monkeypatch):
+    pr = PullRequest("o/r", 7, URL, "t", "", "a", "x", "main", "open", False, HEAD, BASE,
+                     (ChangedFile("config.txt", "renamed", 0, 0, None, ".env"),))  # fmt: skip
+
+    async def fake_pr(ref):
+        return pr
+
+    monkeypatch.setattr(server, "fetch_pull_request", fake_pr)
+    with pytest.raises(ToolError, match="segredos"):
+        run(server.pr_file(URL, "config.txt", version="base"))
+    assert gh["contents"] == []

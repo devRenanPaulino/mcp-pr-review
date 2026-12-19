@@ -5,7 +5,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from pr_review_mcp import server
 from pr_review_mcp.cache import TTLCache
-from pr_review_mcp.github_client import GitHubError, OwnPullRequestError
+from pr_review_mcp.github_client import GitHubError
 from pr_review_mcp.models import ChangedFile, PullRequest
 
 URL = "https://github.com/NexaGS/app/pull/7"
@@ -66,7 +66,7 @@ def test_publicar_envia_o_review_e_devolve_link_e_texto(github):
   assert texto.startswith("PUBLICADO: https://github.com/NexaGS/app/pull/7#review-1")
   assert "Mudanças solicitadas" in texto
   (payload,) = github
-  assert payload["event"] == "REQUEST_CHANGES"
+  assert payload["event"] == "COMMENT"
   assert [c["line"] for c in payload["comments"]] == [2, 3]
 
 
@@ -92,21 +92,6 @@ def test_link_invalido_vira_tool_error(github):
     run(server.pr_submit_review("https://github.com/x", [achado()]))
 
 
-def test_propria_pr_cai_para_comment_e_avisa(monkeypatch, github):
-  eventos = []
-
-  async def publica(ref, payload):
-    eventos.append(payload["event"])
-    if payload["event"] != "COMMENT":
-      raise OwnPullRequestError("Can not approve your own pull request")
-    return "https://github.com/NexaGS/app/pull/7#review-2"
-
-  monkeypatch.setattr(server, "submit_review", publica)
-  texto = run(server.pr_submit_review(URL, [achado(severity="critical")], dry_run=False))
-  assert eventos == ["REQUEST_CHANGES", "COMMENT"]
-  assert "como comentário" in texto and texto.startswith("PUBLICADO")
-
-
 def test_falha_ao_publicar_nao_perde_o_review(monkeypatch, github):
   async def quebra(ref, payload):
     raise GitHubError("O GitHub recusou o token (401).")
@@ -122,7 +107,7 @@ def test_falha_ao_publicar_nao_perde_o_review(monkeypatch, github):
 def test_sem_achados_aprova(github):
   texto = run(server.pr_submit_review(URL, [], dry_run=False))
   assert "## Veredito: Aprovado" in texto
-  assert github[0]["event"] == "APPROVE"
+  assert github[0]["event"] == "COMMENT"
 
 
 def test_veredito_considera_tambem_o_achado_com_linha_errada(github):
@@ -136,19 +121,3 @@ def test_resumo_da_llm_vai_no_corpo_do_review_e_na_previa(github):
   assert "A PR ajusta o cache." in github[0]["body"]
   previa = run(server.pr_submit_review(URL, [achado()], summary="A PR ajusta o cache.", dry_run=True))
   assert "### Resumo\n\nA PR ajusta o cache." in previa
-
-
-def test_propria_pr_mantem_o_resumo_e_avisa_na_conclusao(monkeypatch, github):
-  corpos = []
-
-  async def publica(ref, payload):
-    corpos.append((payload["event"], payload["body"]))
-    if payload["event"] != "COMMENT":
-      raise OwnPullRequestError("Can not approve your own pull request")
-    return "https://github.com/NexaGS/app/pull/7#review-3"
-
-  monkeypatch.setattr(server, "submit_review", publica)
-  run(server.pr_submit_review(URL, [achado(severity="critical")], summary="Resumo X."))
-  evento, corpo = corpos[-1]
-  assert evento == "COMMENT"
-  assert "Resumo X." in corpo and "própria PR" in corpo

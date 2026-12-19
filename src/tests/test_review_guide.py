@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from pr_review_mcp import server
 from pr_review_mcp.review_guide import REVIEW_GUIDE
 from pr_review_mcp.verdict import Severity
@@ -46,6 +48,6 @@ def test_agentes_em_agents_estao_em_dia_com_o_guia():
 
   pasta = Path(__file__).resolve().parents[2] / "agents"
   if not pasta.exists():
-    return
+    pytest.skip("pasta agents/ não existe neste checkout")
   for arquivo in pasta.glob("pr-reviewer.*.md"):
     assert REVIEW_GUIDE in arquivo.read_text(encoding="utf-8").replace("\r\n", "\n"), arquivo.name

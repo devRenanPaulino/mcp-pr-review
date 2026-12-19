@@ -131,8 +131,8 @@ def test_merge_base_usa_compare():
 
 
 @pytest.mark.parametrize("resp", [httpx.Response(404, json={}), httpx.Response(200, json={}), httpx.Response(500)])
-def test_merge_base_cai_para_base_sha(resp):
-    assert go(fetch_merge_base, lambda q: resp, REF, "b" * 40, "h" * 40) == "b" * 40
+def test_merge_base_devolve_none_na_falha(resp):
+    assert go(fetch_merge_base, lambda q: resp, REF, "b" * 40, "h" * 40) is None
 
 
 def test_checks_juntam_runs_e_status():
