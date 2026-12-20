@@ -51,3 +51,30 @@ def test_agentes_em_agents_estao_em_dia_com_o_guia():
     pytest.skip("pasta agents/ não existe neste checkout")
   for arquivo in pasta.glob("pr-reviewer.*.md"):
     assert REVIEW_GUIDE in arquivo.read_text(encoding="utf-8").replace("\r\n", "\n"), arquivo.name
+
+
+REGRAS_DE_CONTEXTO = (
+  "Não aponte o que o CI já reprova",
+  "entra no `summary` como contexto, não como achado novo",
+  "Não repita um apontamento já feito",
+  "de um review anterior seu",
+  "citando o anterior",
+)
+
+
+def test_guia_traz_as_regras_de_ci_e_de_conversas_ja_feitas():
+  texto = " ".join(REVIEW_GUIDE.split())
+  for regra in REGRAS_DE_CONTEXTO:
+    assert regra in texto, regra
+
+
+def test_arquivos_de_agente_traem_as_mesmas_regras():
+  from pathlib import Path
+
+  pasta = Path(__file__).resolve().parents[2] / "agents"
+  if not pasta.exists():
+    pytest.skip("pasta agents/ não existe neste checkout")
+  for arquivo in pasta.glob("pr-reviewer.*.md"):
+    texto = " ".join(arquivo.read_text(encoding="utf-8").split())
+    for regra in REGRAS_DE_CONTEXTO:
+      assert regra in texto, (arquivo.name, regra)

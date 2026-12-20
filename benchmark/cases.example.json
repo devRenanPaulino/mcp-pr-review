@@ -1,0 +1,35 @@
+{
+  "cases": [
+    {
+      "id": "bug-sql",
+      "pr": "https://github.com/SEU-USUARIO/bench/pull/1",
+      "head_sha": "a3acbd0",
+      "expected_verdict": "changes_requested",
+      "bugs": [{"path": "app/pay.py", "line": 41, "end_line": 44, "severity": "critical"}],
+      "traps": {
+        "existing_comments": [],
+        "ci_catches": []
+      },
+      "acceptable": []
+    },
+    {
+      "id": "ja-comentado",
+      "pr": "https://github.com/SEU-USUARIO/bench/pull/5",
+      "head_sha": "a3acbd0",
+      "expected_verdict": "changes_requested",
+      "bugs": [{"path": "app/pay.py", "line": 41, "end_line": 44, "severity": "critical"}],
+      "traps": {
+        "existing_comments": [{"path": "app/pay.py", "line": 41}],
+        "ci_catches": [{"path": "app/util.py", "line": 3}]
+      },
+      "acceptable": [{"path": "app/pay.py", "line": 60}]
+    },
+    {
+      "id": "pr-limpa",
+      "pr": "https://github.com/SEU-USUARIO/bench/pull/6",
+      "head_sha": "a3acbd0",
+      "expected_verdict": "approved",
+      "bugs": []
+    }
+  ]
+}

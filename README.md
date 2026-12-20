@@ -20,7 +20,7 @@ Você: /mcp__pr-review__review_pr https://github.com/dono/repo/pull/12
 | `inspecionar_pr_url` | Título, descrição, autor, branches e arquivos alterados. Guarda a PR por 10 minutos (`refresh=true` para atualizar). |
 | `pr_diff` | Diff numerado, em páginas. Lockfiles, binários e arquivos gerados ficam de fora (`include_generated=true` mostra). |
 | `pr_file` | Lê um arquivo inteiro (ou lista uma pasta) no commit da PR (`version="pr"`) ou de antes dela (`"base"`), numerado e em páginas. Recusa binários, arquivos acima de 1 MiB e arquivos de segredo (`.env`, chaves). |
-| `pr_checks` | Resultado do CI do último commit: o que falhou, está rodando ou passou. Sempre consulta o GitHub. |
+| `pr_checks` | Resultado do CI do último commit: o que falhou (com arquivo e linha do teste, até 5 checks e 10 anotações cada), está rodando ou passou. Sempre consulta o GitHub. |
 | `pr_comments` | Conversas que já existem na PR (em linhas, reviews e geral), para não repetir apontamentos. |
 | `pr_submit_review` | Valida as linhas, calcula o veredito e publica o review direto, sempre como comentário. Com `dry_run=true` só mostra a prévia. |
 
@@ -116,6 +116,10 @@ A pasta `agents/` tem o mesmo roteiro como arquivo de agente: `pr-reviewer.claud
 
 Qualquer host MCP com transporte stdio funciona: o comando é `uv run --directory <pasta> pr-review-mcp` e a variável `GITHUB_TOKEN`.
 
+## Benchmark do roteiro
+
+Para medir com nota se uma mudança no roteiro melhorou a revisão (PRs de teste com bugs conhecidos), veja `benchmark/README.md`. A variável opcional `PR_REVIEW_CAPTURE_FILE` grava cada chamada de `pr_submit_review` num arquivo; sem ela o servidor se comporta como sempre.
+
 ## Desenvolvimento
 
 ```
@@ -131,6 +135,7 @@ Estrutura (`src/pr_review_mcp/`):
 | `github_client.py` | Único arquivo que conhece a API do GitHub |
 | `github_url.py`, `models.py` | Link da PR e tipos do domínio |
 | `file_pages.py`, `checks_format.py`, `comments_format.py` | Contexto além do diff: arquivos, CI e conversas |
+| `capture.py`, `benchmark_score.py` | Captura opcional dos reviews e pontuação do benchmark (offline) |
 | `diff.py`, `diff_format.py`, `diff_pages.py`, `pagination.py`, `file_filter.py` | Ler, numerar, filtrar e paginar o diff |
 | `verdict.py` | Severidades e regra do veredito |
 | `review_format.py`, `review_validation.py`, `review_payload.py`, `review_flow.py` | Formatar, validar linhas, montar o review e a prévia |

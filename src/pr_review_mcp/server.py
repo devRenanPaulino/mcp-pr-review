@@ -4,6 +4,7 @@ import os
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from pr_review_mcp import capture
 from pr_review_mcp.cache import TTLCache
 from pr_review_mcp.checks_format import format_checks
 from pr_review_mcp.comments_format import format_comments
@@ -226,9 +227,17 @@ async def pr_submit_review(
     verdict = decide_verdict(c.severity for c in all_comments)
     preview = format_preview(pr, result.valid, verdict, result.rejected, summary)
 
+    def capturar() -> None:
+        capture.record(
+            url=url, head_sha=pr.head_sha, dry_run=dry_run, rejected=len(result.rejected),
+            verdict=verdict, comments=all_comments,
+        )  # fmt: skip
+
     if dry_run:
+        capturar()
         return "PRÉVIA: nada foi publicado no GitHub.\n\n" + preview
     if result.rejected:
+        capturar()
         return (
             "NADA FOI PUBLICADO: há comentários com problema (veja no fim). "
             "Corrija e envie de novo.\n\n" + preview
@@ -241,6 +250,7 @@ async def pr_submit_review(
         # O review não se perde: a prévia volta junto com o erro.
         raise ToolError(f"{e}\n\nO review NÃO foi publicado. Cópia dele:\n\n{preview}") from e
 
+    capturar()
     return f"PUBLICADO: {link}\n\n" + preview
 
 

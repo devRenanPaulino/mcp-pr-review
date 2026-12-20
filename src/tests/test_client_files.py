@@ -177,3 +177,49 @@ def test_base64_com_quebras_de_linha_como_o_github_envia():
     com_quebras = bruto[:60] + "\n" + bruto[60:] + "\n"
     r = go(fetch_contents, lambda q: httpx.Response(200, json={"type": "file", "size": 100, "encoding": "base64", "content": com_quebras}), REF, "a", SHA)
     assert r.data == b"x" * 100
+
+
+def _checks_handler(runs, annot=None, vistos=None):
+    def h(req):
+        p = req.url.path
+        if vistos is not None:
+            vistos.append(p)
+        if p.endswith("/check-runs"):
+            return httpx.Response(200, json={"check_runs": runs})
+        if p.endswith("/status"):
+            return httpx.Response(200, json={"statuses": []})
+        if "/annotations" in p:
+            return annot(req) if annot else httpx.Response(200, json=[])
+        return httpx.Response(404)
+
+    return h
+
+
+def _falha(i):
+    return {"id": i, "name": f"c{i}", "status": "completed", "conclusion": "failure"}
+
+
+def test_anotacoes_so_dos_5_primeiros_checks_que_falharam():
+    vistos = []
+    runs = [_falha(i) for i in range(1, 9)] + [{"id": 99, "name": "ok", "status": "completed", "conclusion": "success"}]
+    ann = lambda req: httpx.Response(200, json=[{"path": "t.py", "start_line": 4, "title": "T", "message": "boom"}] * 12)  # noqa: E731
+    r = go(fetch_checks, _checks_handler(runs, ann, vistos), REF, SHA)
+    chamadas = [p for p in vistos if "/annotations" in p]
+    assert len(chamadas) == 5 and not any("/99/" in p for p in chamadas)
+    assert len(r[0].annotations) == 10 and r[0].annotations[0].path == "t.py" and r[0].annotations[0].line == 4
+    assert r[5].annotations == () and not r[5].annotations_failed
+
+
+def test_falha_nas_anotacoes_nao_derruba_os_checks(caplog):
+    r = go(fetch_checks, _checks_handler([_falha(1)], lambda q: httpx.Response(403, json={})), REF, SHA)
+    assert r[0].state == "failed" and r[0].annotations == () and r[0].annotations_failed
+    assert "anotações indisponíveis" in caplog.text
+
+
+def test_status_antigo_marca_source():
+    def h(req):
+        if req.url.path.endswith("/check-runs"):
+            return httpx.Response(200, json={"check_runs": []})
+        return httpx.Response(200, json={"statuses": [{"context": "ci", "state": "success"}]})
+
+    assert go(fetch_checks, h, REF, SHA)[0].source == "status"

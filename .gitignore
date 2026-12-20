@@ -13,3 +13,6 @@ wheels/
 .mcp.json
 venv/
 .pytest_cache/
+
+# Execuções do benchmark (saídas locais)
+benchmark/runs/

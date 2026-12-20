@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+CHECKS_PAGE_SIZE = 100  # quantos checks o cliente lê de cada tipo; ao chegar nisso a lista pode estar cortada
+
 
 @dataclass(frozen=True)
 class ChangedFile:
@@ -62,12 +64,25 @@ class SpecialEntry:
 
 
 @dataclass(frozen=True)
+class Annotation:
+    """Uma linha apontada por um check (ex.: o teste que falhou)."""
+
+    path: str
+    line: int | None
+    title: str = ""
+    message: str = ""
+
+
+@dataclass(frozen=True)
 class Check:
     name: str
     state: str  # passed, failed, running ou skipped
     title: str = ""
     summary: str = ""
     url: str = ""
+    source: str = "run"  # run (check-run) ou status (status antigo de commit)
+    annotations: tuple[Annotation, ...] = ()
+    annotations_failed: bool = False  # buscar o detalhe falhou: o check aparece sem ele
 
 
 @dataclass(frozen=True)
