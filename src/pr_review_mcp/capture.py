@@ -54,6 +54,6 @@ def record(
     try:
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
-    except OSError as e:
+    except Exception as e:  # noqa: BLE001 (o review já foi publicado: nada aqui pode derrubá-lo)
         # Sem o conteúdo dos comentários no log: só o tipo do erro.
         logger.warning("captura do benchmark falhou: %s", type(e).__name__)

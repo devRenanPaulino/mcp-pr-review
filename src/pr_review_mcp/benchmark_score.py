@@ -55,6 +55,9 @@ def load_cases(text: str, filename: str = "cases.json") -> list[Case]:
         for case in cases:
             for bug in case.bugs:
                 bug["path"], bug["line"], bug["severity"]  # noqa: B018 (campos obrigatórios)
+            for targets in (case.existing_comments, case.ci_catches, case.acceptable):
+                for target in targets:
+                    target["path"], target["line"]  # noqa: B018 (usados em _near na pontuação)
     except json.JSONDecodeError as e:
         raise BenchmarkError(f"ERR-06 {filename} linha {e.lineno}: JSON inválido ({e.msg}).") from e
     except (KeyError, TypeError, AttributeError) as e:
@@ -201,8 +204,8 @@ def score_label(label: str, cases: list[Case], runs: dict[str, dict[str, Capture
 
 # ---------------------------------------------------------------- texto
 
-def _fmt(n: float) -> str:
-    return f"{n:.1f}".replace(".", ",")
+def _fmt(n: float, signed: bool = False) -> str:
+    return format(n, "+.1f" if signed else ".1f").replace(".", ",")
 
 
 def format_report(result: LabelResult, other: LabelResult | None = None) -> str:
@@ -244,7 +247,7 @@ def format_report(result: LabelResult, other: LabelResult | None = None) -> str:
                     verdict = "melhorou" if diff > 0 else "piorou"
                 text += (
                     f"   ({other.label}: {_fmt(theirs)}   "
-                    f"diferença: {diff:+.1f} → {verdict})".replace(".", ",")
+                    f"diferença: {_fmt(diff, signed=True)} → {verdict})"
                 )
         lines.append(text)
     lines.extend(result.errors)

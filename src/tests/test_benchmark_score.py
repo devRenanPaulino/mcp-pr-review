@@ -142,6 +142,29 @@ def test_err06_json_quebrado_cita_arquivo_e_linha():
         load_run_file('{"pr":"x"}', "r.jsonl")
 
 
+@pytest.mark.parametrize("lista", ["existing_comments", "ci_catches", "acceptable"])
+@pytest.mark.parametrize("faltando", ["path", "line"])
+def test_err06_alvo_sem_path_ou_line(lista, faltando):
+    alvo = {"path": "a.py", "line": 1}
+    del alvo[faltando]
+    raw = {"id": "x", "pr": PR, "head_sha": "a3acbd0"}
+    if lista == "acceptable":
+        raw[lista] = [alvo]
+    else:
+        raw["traps"] = {lista: [alvo]}
+    with pytest.raises(BenchmarkError, match="ERR-06 cases.json"):
+        load_cases(json.dumps({"cases": [raw]}))
+
+
+def test_relatorio_nao_troca_ponto_do_nome_do_rotulo():
+    c = caso([bug()])
+    a = score_label("roteiro-v1.2", [c], {"r": {PR.lower(): cap(f(41))}})
+    b = score_label("base-v1.0", [c], {"r": {PR.lower(): cap()}})
+    report = format_report(a, b)
+    assert "roteiro-v1.2" in report and "base-v1.0" in report
+    assert "diferença: +100,0" in report
+
+
 def test_compare_com_casos_diferentes_avisa():
     c1, c2 = caso([bug()]), caso([bug()], id="d", pr="https://github.com/o/bench/pull/6")
     a = score_label("a", [c1, c2], {"r": {PR.lower(): cap(f(41)), c2.pr.lower(): Capture(c2.pr, "a3acbd0", None, ())}})
