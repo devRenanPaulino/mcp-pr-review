@@ -12,6 +12,8 @@ import httpx
 
 from pr_review_mcp.github_url import PullRequestRef
 from pr_review_mcp.models import (
+    CHECKS_PAGE_SIZE,
+    Annotation,
     ChangedFile,
     Check,
     DirEntry,
@@ -357,47 +359,89 @@ def _check_state(status: str | None, conclusion: str | None) -> str:
     return "skipped"
 
 
+MAX_CHECKS_WITH_DETAILS = 5
+MAX_ANNOTATIONS = 10
+
+
+async def _fetch_annotations(
+    client: httpx.AsyncClient, ref: PullRequestRef, run_id: int
+) -> tuple[Annotation, ...]:
+    data = await _get(
+        client,
+        f"/repos/{ref.owner}/{ref.repo}/check-runs/{run_id}/annotations",
+        ref,
+        params={"per_page": MAX_ANNOTATIONS},
+    )
+    return tuple(
+        Annotation(
+            path=a.get("path") or "?",
+            line=a.get("start_line"),
+            title=a.get("title") or "",
+            message=a.get("message") or "",
+        )
+        for a in data[:MAX_ANNOTATIONS]
+    )
+
+
 async def fetch_checks(
     ref: PullRequestRef, sha: str, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> list[Check]:
-    """Resultado do CI do commit: check runs (GitHub Actions e apps) e status antigos."""
+    """Resultado do CI do commit: check runs (GitHub Actions e apps) e status antigos.
+
+    Dos checks que falharam (os 5 primeiros) busca também as anotações, que dizem qual
+    arquivo, linha e teste falhou. Se buscar as anotações falhar, o check vem sem detalhe."""
     base = f"/repos/{ref.owner}/{ref.repo}/commits/{sha}"
+    checks: list[Check] = []
     async with httpx.AsyncClient(
         base_url=API_URL, headers=_headers(), timeout=20, transport=transport
     ) as client:
-        runs = await _get(client, f"{base}/check-runs", ref, params={"per_page": 100})
-        statuses = await _get(client, f"{base}/status", ref, params={"per_page": 100})
-
-    checks: list[Check] = []
-    try:
-        for run in runs.get("check_runs", []):
-            output = run.get("output") or {}
-            checks.append(
-                Check(
-                    name=run["name"],
-                    state=_check_state(run.get("status"), run.get("conclusion")),
-                    title=output.get("title") or "",
-                    summary=output.get("summary") or "",
-                    url=run.get("html_url") or "",
+        runs = await _get(client, f"{base}/check-runs", ref, params={"per_page": CHECKS_PAGE_SIZE})
+        statuses = await _get(client, f"{base}/status", ref, params={"per_page": CHECKS_PAGE_SIZE})
+        try:
+            detailed = 0
+            for run in runs.get("check_runs", []):
+                output = run.get("output") or {}
+                state = _check_state(run.get("status"), run.get("conclusion"))
+                annotations: tuple[Annotation, ...] = ()
+                detail_failed = False
+                if state == "failed" and detailed < MAX_CHECKS_WITH_DETAILS and run.get("id"):
+                    detailed += 1
+                    try:
+                        annotations = await _fetch_annotations(client, ref, run["id"])
+                    except (GitHubError, TypeError, AttributeError) as e:
+                        detail_failed = True
+                        logger.warning(
+                            "anotações indisponíveis para o check %s: %s", run["name"], e
+                        )
+                checks.append(
+                    Check(
+                        name=run["name"],
+                        state=state,
+                        title=output.get("title") or "",
+                        summary=output.get("summary") or "",
+                        url=run.get("html_url") or "",
+                        annotations=annotations,
+                        annotations_failed=detail_failed,
+                    )
                 )
-            )
-        for item in statuses.get("statuses", []):
-            state = {"success": "passed", "failure": "failed", "error": "failed"}.get(
-                item.get("state"), "running"
-            )
-            checks.append(
-                Check(
-                    name=item["context"],
-                    state=state,
-                    title=item.get("description") or "",
-                    url=item.get("target_url") or "",
+            for item in statuses.get("statuses", []):
+                state = {"success": "passed", "failure": "failed", "error": "failed"}.get(
+                    item.get("state"), "running"
                 )
-            )
-    except (KeyError, TypeError, AttributeError) as e:
-        raise GitHubError(
-            "O GitHub devolveu uma resposta que não consegui interpretar ao ler os checks. "
-            "Tente de novo."
-        ) from e
+                checks.append(
+                    Check(
+                        name=item["context"],
+                        state=state,
+                        title=item.get("description") or "",
+                        url=item.get("target_url") or "",
+                        source="status",
+                    )
+                )
+        except (KeyError, TypeError, AttributeError) as e:
+            raise GitHubError(
+                "O GitHub devolveu uma resposta que não consegui interpretar ao ler os checks. "
+                "Tente de novo."
+            ) from e
     return checks
 
 
