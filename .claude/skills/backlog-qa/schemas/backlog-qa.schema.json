@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resumo estruturado do backlog-qa",
+  "description": "Formato opcional para exportar a resposta do backlog-qa para outras ferramentas (Jira, Azure DevOps, planilha, testes). A resposta em texto continua sendo a fonte principal.",
+  "type": "object",
+  "required": ["feature", "resumo", "criterios_aceite", "erros", "cenarios"],
+  "additionalProperties": false,
+  "properties": {
+    "feature": { "type": "string", "minLength": 3 },
+    "resumo": { "type": "string" },
+    "tipos": { "type": "array", "items": { "type": "string" } },
+    "user_story": {
+      "type": "object",
+      "required": ["papel", "acao", "beneficio"],
+      "properties": { "papel": { "type": "string" }, "acao": { "type": "string" }, "beneficio": { "type": "string" } }
+    },
+    "criterios_aceite": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "regras": { "type": "array", "items": { "type": "string" } },
+    "erros": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["situacao", "protocolo", "excecao", "tratamento", "mensagem"],
+        "properties": {
+          "situacao": { "type": "string", "description": "Nome curto, ex.: e-mail já cadastrado" },
+          "protocolo": { "type": "string", "pattern": "^(HTTP [1-5][0-9][0-9]|.+)$", "description": "Ex.: HTTP 409" },
+          "excecao": { "type": "string", "not": { "enum": ["Exception", "Throwable", "BaseException"] } },
+          "onde_capturar": { "type": "string" },
+          "tratamento": { "type": "string" },
+          "mensagem": { "type": "string" },
+          "log": { "type": "string" },
+          "alerta": { "type": "string" }
+        }
+      }
+    },
+    "cenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["titulo", "gherkin"],
+        "properties": {
+          "titulo": { "type": "string", "description": "Ex.: HTTP 409 – e-mail já cadastrado" },
+          "gherkin": { "type": "string" }
+        }
+      }
+    },
+    "seguranca": { "type": "array", "items": { "type": "string" } },
+    "qualidade_iso25010": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["caracteristica", "verificacao"],
+        "properties": {
+          "caracteristica": {
+            "enum": ["Adequação funcional", "Eficiência de desempenho", "Compatibilidade", "Capacidade de interação", "Confiabilidade", "Segurança", "Manutenibilidade", "Flexibilidade", "Proteção (safety)"]
+          },
+          "verificacao": { "type": "string" }
+        }
+      }
+    },
+    "maturidade": { "type": "array", "items": { "type": "string" } },
+    "decisoes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["decisao"],
+        "properties": { "decisao": { "type": "string" }, "motivo": { "type": "string" }, "confirma": { "type": "string" } }
+      }
+    }
+  }
+}
