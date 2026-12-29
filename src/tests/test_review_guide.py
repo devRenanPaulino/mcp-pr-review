@@ -37,7 +37,7 @@ def test_prompt_review_pr_inclui_o_guia_e_o_link():
 def test_campos_do_achado_tem_descricao_para_a_llm():
   tool = next(t for t in asyncio.run(server.mcp.list_tools()) if t.name == "pr_submit_review")
   campos = tool.input_schema["$defs"]["CommentInput"]["properties"]
-  for nome in ("path", "line", "severity", "category", "message", "suggestion", "end_line"):
+  for nome in ("path", "line", "severity", "category", "message", "suggestion", "prevention", "end_line"):
     assert campos[nome].get("description"), nome
 
 
@@ -59,6 +59,11 @@ REGRAS_DE_CONTEXTO = (
   "Não repita um apontamento já feito",
   "de um review anterior seu",
   "citando o anterior",
+  "procure a classe inteira",
+  "Aponte a causa raiz",
+  "alternativa durável",
+  "ela não pode criar um problema novo",
+  "confira cada apontamento anterior",
 )
 
 
@@ -78,3 +83,8 @@ def test_arquivos_de_agente_traem_as_mesmas_regras():
     texto = " ".join(arquivo.read_text(encoding="utf-8").split())
     for regra in REGRAS_DE_CONTEXTO:
       assert regra in texto, (arquivo.name, regra)
+
+
+def test_prompt_funciona_mesmo_com_chaves_no_roteiro_e_na_url():
+  texto = server.review_pr("https://github.com/o/r/pull/3?x={a}")
+  assert "`}`" in texto and texto.rstrip().endswith("pull/3?x={a}")

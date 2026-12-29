@@ -67,3 +67,14 @@ def test_corpo_do_review_inclui_o_resumo_da_llm_e_a_conclusao():
 
 def test_nao_ha_aviso_de_propria_pr_no_corpo():
   assert "própria PR" not in build_review_payload(pr(), [comment()])["body"]
+
+
+def test_prevention_aparece_no_comentario_publicado_depois_da_sugestao():
+  c = ReviewComment("a.py", 5, Severity.IMPORTANT, "Regra", "problema", "corrija", None, "revise todos os fechamentos")
+  corpo = build_review_payload(pr(), [c])["comments"][0]["body"]
+  assert "**Sugestão:** corrija" in corpo
+  assert corpo.index("**Sugestão:**") < corpo.index("**Para não voltar a acontecer:** revise todos os fechamentos")
+
+
+def test_sem_prevention_o_comentario_nao_muda():
+  assert "Para não voltar" not in build_review_payload(pr(), [comment()])["comments"][0]["body"]

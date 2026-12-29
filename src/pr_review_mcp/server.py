@@ -257,7 +257,7 @@ async def pr_submit_review(
 @mcp.prompt()
 def review_pr(url: str) -> str:
     """Revisa uma Pull Request do GitHub: lê o diff, aponta problemas por linha e publica o review."""
-    return REVIEW_PROMPT.format(url=url)
+    return REVIEW_PROMPT.replace("{url}", url)  # replace, não format: o roteiro tem chaves `}`
 
 
 def main() -> None:
