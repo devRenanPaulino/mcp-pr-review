@@ -28,6 +28,15 @@ class CommentInput(TypedDict):
   ]
   message: Annotated[str, Field(description="O problema e por que importa, curto e objetivo.")]
   suggestion: NotRequired[Annotated[str, Field(description="Como corrigir, se houver caminho claro.")]]
+  prevention: NotRequired[
+    Annotated[
+      str,
+      Field(
+        description="Como evitar que o mesmo tipo de problema volte (prática durável, ponto de atenção). "
+        "Use só quando houver algo concreto a dizer."
+      ),
+    ]
+  ]
   end_line: NotRequired[
     Annotated[int, Field(description="Última linha, se o problema ocupa um trecho (mesmo bloco do diff).")]
   ]
@@ -58,6 +67,7 @@ def to_review_comments(raw: Sequence[CommentInput]) -> list[ReviewComment]:
           message=item["message"],
           suggestion=item.get("suggestion"),
           end_line=item.get("end_line"),
+          prevention=item.get("prevention"),
         )
       )
     except KeyError as e:

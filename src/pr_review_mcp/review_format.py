@@ -31,6 +31,7 @@ class ReviewComment:
   message: str
   suggestion: str | None = None
   end_line: int | None = None
+  prevention: str | None = None  # como evitar que o mesmo problema volte (prática durável)
 
 def count_by_severity(severities: Iterable[Severity]) -> dict[Severity, int]:
   counts = {
@@ -51,6 +52,8 @@ def format_comment(comment: ReviewComment) -> str:
   ]
   if comment.suggestion:
     parts.append(f"**Sugestão:** {comment.suggestion}")
+  if comment.prevention:
+    parts.append(f"**Para não voltar a acontecer:** {comment.prevention}")
   return "\n\n".join(parts)
 
 def format_summary(severities: Iterable[Severity], verdict: Verdict) -> str:

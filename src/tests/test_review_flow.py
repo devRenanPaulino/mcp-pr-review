@@ -56,3 +56,10 @@ def test_previa_tem_resumo_comentarios_e_problemas():
 def test_previa_sem_achados_nao_tem_secoes_vazias():
   texto = format_preview(pr(), [], Verdict.APPROVE)
   assert "Comentários" not in texto
+
+
+def test_prevention_passa_da_entrada_para_o_comentario():
+  (c,) = to_review_comments([{**RAW, "prevention": "teste todo fechamento"}])
+  assert c.prevention == "teste todo fechamento"
+  (d,) = to_review_comments([RAW])
+  assert d.prevention is None
